@@ -1,0 +1,53 @@
+name: MLB Blowout Alerts
+
+on:
+  schedule:
+    # Every five minutes. GitHub cron schedules use UTC.
+    - cron: "*/5 * * * *"
+
+  # Allows you to test it manually.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mlb-blowout-alerts
+  cancel-in-progress: false
+
+jobs:
+  check-games:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      - name: Check live MLB games
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python mlb_alerts.py
+
+      - name: Save alert history
+        run: |
+          if [[ -n "$(git status --porcelain alerted_games.json)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add alerted_games.json
+            git commit -m "Update MLB alert history"
+            git pull --rebase origin main
+            git push origin main
+          else
+            echo "No new alert history to save."
+          fi
